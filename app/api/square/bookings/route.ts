@@ -27,7 +27,7 @@ type BookingRequest = {
   phone?: unknown;
   note?: unknown;
   cancellationPolicyAccepted?: unknown;
-  cardOnFileAccepted?: unknown;
+  paymentTermsAccepted?: unknown;
   futureCardConsent?: unknown;
 };
 
@@ -36,6 +36,7 @@ type SquareCard = { id: string };
 type SquarePayment = {
   id: string;
   status?: string;
+  source_type?: string;
   refunded_money?: { amount?: number };
 };
 type SquareRefund = { id?: string; status?: string };
@@ -159,7 +160,7 @@ export async function POST(request: Request) {
     !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
     !phone ||
     input.cancellationPolicyAccepted !== true ||
-    input.cardOnFileAccepted !== true ||
+    input.paymentTermsAccepted !== true ||
     typeof input.futureCardConsent !== "boolean"
   ) {
     return Response.json(
@@ -223,7 +224,8 @@ export async function POST(request: Request) {
     });
 
     const consentNote = [
-      `Customer accepted the cancellation policy and authorized the full service price charge at booking and card-on-file for this appointment at ${new Date().toISOString()}.`,
+      `Customer accepted the cancellation policy and authorized the full service price charge at booking at ${new Date().toISOString()}.`,
+      "Card payments may be saved for this appointment; Apple Pay and Google Pay are not saved, and any applicable late-cancellation fee will be invoiced separately.",
       `Future purchases card consent: ${input.futureCardConsent ? "yes" : "no"}.`,
       note ? `Customer note: ${note}` : "",
     ]
@@ -309,24 +311,32 @@ export async function POST(request: Request) {
       throw new Error("This payment was already refunded.");
     }
 
-    const cardResult = await squareRequest<{ card?: SquareCard }>("cards", {
-      method: "POST",
-      body: JSON.stringify({
-        idempotency_key: squareIdempotencyKey(attemptId, "card"),
-        source_id: paymentId,
-        card: {
-          customer_id: customerId,
-          cardholder_name: `${firstName} ${lastName}`,
-        },
-      }),
-    });
-    cardId = cardResult.card?.id;
-    if (!cardId) throw new Error("Square did not return a saved card ID.");
+    const walletPayment = paymentDetails.payment.source_type === "WALLET";
+    if (!walletPayment) {
+      if (paymentDetails.payment.source_type !== "CARD") {
+        throw new Error("Square returned an unsupported payment source.");
+      }
+
+      const cardResult = await squareRequest<{ card?: SquareCard }>("cards", {
+        method: "POST",
+        body: JSON.stringify({
+          idempotency_key: squareIdempotencyKey(attemptId, "card"),
+          source_id: paymentId,
+          card: {
+            customer_id: customerId,
+            cardholder_name: `${firstName} ${lastName}`,
+          },
+        }),
+      });
+      cardId = cardResult.card?.id;
+      if (!cardId) throw new Error("Square did not return a saved card ID.");
+    }
 
     return Response.json(
       {
         bookingId,
         startAt: bookingResult.booking?.start_at ?? slot.startAt,
+        walletPayment,
       },
       { status: 201, headers: { "Cache-Control": "no-store" } },
     );

@@ -468,12 +468,19 @@ export default function AppointmentBookingForm() {
           note: formData.get("note"),
           cancellationPolicyAccepted:
             formData.get("cancellationPolicyAccepted") === "on",
-          cardOnFileAccepted: formData.get("cardOnFileAccepted") === "on",
-          futureCardConsent: formData.get("futureCardConsent") === "on",
+          paymentTermsAccepted:
+            formData.get("paymentTermsAccepted") === "on",
+          futureCardConsent:
+            method === "card" &&
+            formData.get("futureCardConsent") === "on",
         }),
       });
       const result = (await response.json()) as
-        | { bookingId: string; startAt: string }
+        | {
+            bookingId: string;
+            startAt: string;
+            walletPayment: boolean;
+          }
         | {
             error?: string;
             paymentState?:
@@ -521,7 +528,11 @@ export default function AppointmentBookingForm() {
           },
         ).format(new Date(result.startAt))}. Payment of ${priceLabel(
           selectedService,
-        )} was processed.`,
+        )} was processed.${
+          result.walletPayment
+            ? " Your wallet was not saved; any applicable late-cancellation fee will be invoiced separately."
+            : ""
+        }`,
       );
       setSelectedSlot(null);
     } catch (cause) {
@@ -762,8 +773,9 @@ export default function AppointmentBookingForm() {
                   <p className="text-sm font-semibold">Pay securely with Square</p>
                   <p className="mt-1 text-sm leading-6 text-[#62665b]">
                     The full service price of {priceLabel(selectedService)} will
-                    be charged when you book. Square securely processes your
-                    payment, and your card will be saved for this appointment.
+                    be charged when you book. Card-entry payments are saved
+                    securely with Square for this appointment. Apple Pay and
+                    Google Pay are not saved.
                   </p>
                   <div
                     id="square-card-container"
@@ -852,16 +864,18 @@ export default function AppointmentBookingForm() {
                   <label className="flex items-start gap-3">
                     <input
                       type="checkbox"
-                      name="cardOnFileAccepted"
+                      name="paymentTermsAccepted"
                       required
                       onClick={preventConsentChange}
                       className="mt-1 size-4 shrink-0 accent-[#394438]"
                     />
                     <span>
-                      I authorize Terrapin Massage to charge the full service
-                      price now and securely save this payment method with
-                      Square for this appointment, including any applicable
-                      late-cancellation fee under the policy above.
+                      I authorize the full service price to be charged now. If
+                      I pay by entering a card, I authorize Square to save it
+                      for this appointment and charge any applicable
+                      late-cancellation fee. If I pay with Apple Pay or Google
+                      Pay, I understand the wallet is not saved and any
+                      applicable fee will be invoiced separately.
                     </span>
                   </label>
                   <label className="flex items-start gap-3">
@@ -872,8 +886,9 @@ export default function AppointmentBookingForm() {
                       className="mt-1 size-4 shrink-0 accent-[#394438]"
                     />
                     <span>
-                      I also authorize this card to be saved for future
-                      purchases.
+                      If I pay by entering a card, I also authorize that card
+                      to be saved for future purchases. Apple Pay and Google
+                      Pay are not saved for future use.
                     </span>
                   </label>
                 </div>
