@@ -14,6 +14,7 @@ export const dynamic = "force-dynamic";
 
 type BookingRequest = {
   attemptId?: unknown;
+  checkoutMethod?: unknown;
   serviceVariationId?: unknown;
   expectedAmount?: unknown;
   expectedCurrency?: unknown;
@@ -47,6 +48,8 @@ type SquareBooking = {
   start_at?: string;
 };
 
+type CheckoutMethod = "card" | "applePay" | "googlePay";
+
 function isSameOrigin(request: Request) {
   const origin = request.headers.get("origin");
   if (!origin) return false;
@@ -65,6 +68,10 @@ function isSameOrigin(request: Request) {
 
 function cleanText(value: unknown, maxLength: number) {
   return typeof value === "string" ? value.trim().slice(0, maxLength) : "";
+}
+
+function isCheckoutMethod(value: unknown): value is CheckoutMethod {
+  return value === "card" || value === "applePay" || value === "googlePay";
 }
 
 function normalizePhone(value: string) {
@@ -131,6 +138,7 @@ export async function POST(request: Request) {
   }
 
   const attemptId = input.attemptId;
+  const checkoutMethod = input.checkoutMethod;
   const serviceVariationId = cleanText(input.serviceVariationId, 100);
   const date = input.date;
   const startAt = cleanText(input.startAt, 64);
@@ -145,6 +153,7 @@ export async function POST(request: Request) {
 
   if (
     !isUuid(attemptId) ||
+    !isCheckoutMethod(checkoutMethod) ||
     !serviceVariationId ||
     typeof input.expectedAmount !== "number" ||
     !Number.isSafeInteger(input.expectedAmount) ||
@@ -161,7 +170,8 @@ export async function POST(request: Request) {
     !phone ||
     input.cancellationPolicyAccepted !== true ||
     input.paymentTermsAccepted !== true ||
-    typeof input.futureCardConsent !== "boolean"
+    typeof input.futureCardConsent !== "boolean" ||
+    (checkoutMethod !== "card" && input.futureCardConsent)
   ) {
     return Response.json(
       { error: "Complete the required booking details and permissions." },
@@ -311,12 +321,18 @@ export async function POST(request: Request) {
       throw new Error("This payment was already refunded.");
     }
 
-    const walletPayment = paymentDetails.payment.source_type === "WALLET";
-    if (!walletPayment) {
-      if (paymentDetails.payment.source_type !== "CARD") {
-        throw new Error("Square returned an unsupported payment source.");
-      }
+    const walletPayment = checkoutMethod !== "card";
+    const paymentSourceType = paymentDetails.payment.source_type;
+    if (
+      (walletPayment &&
+        paymentSourceType !== "CARD" &&
+        paymentSourceType !== "WALLET") ||
+      (!walletPayment && paymentSourceType !== "CARD")
+    ) {
+      throw new Error("Square returned an unsupported payment source.");
+    }
 
+    if (!walletPayment) {
       const cardResult = await squareRequest<{ card?: SquareCard }>("cards", {
         method: "POST",
         body: JSON.stringify({

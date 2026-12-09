@@ -492,6 +492,7 @@ export default function AppointmentBookingForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           attemptId: currentAttempt.id,
+          checkoutMethod: method,
           serviceVariationId: selectedService.id,
           expectedAmount: selectedService.amount,
           expectedCurrency: selectedService.currency,
