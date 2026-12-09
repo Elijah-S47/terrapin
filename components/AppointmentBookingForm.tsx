@@ -243,6 +243,7 @@ export default function AppointmentBookingForm() {
       return;
     }
 
+    const formData = new FormData(event.currentTarget);
     setSubmitting(true);
     setError("");
     try {
@@ -254,7 +255,6 @@ export default function AppointmentBookingForm() {
         );
       }
 
-      const formData = new FormData(event.currentTarget);
       const response = await fetch("/api/square/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
