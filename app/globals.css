@@ -108,6 +108,13 @@ body {
   }
 }
 
+@media (max-width: 639px) {
+  #appointment-date,
+  #appointment-date::-webkit-date-and-time-value {
+    line-height: 48px;
+  }
+}
+
 html {
   background-color: #172119;
 }

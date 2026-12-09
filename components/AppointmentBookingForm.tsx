@@ -698,7 +698,7 @@ export default function AppointmentBookingForm() {
                   setConfirmed("");
                   setError("");
                 }}
-                className="mt-2 block min-h-12 w-full min-w-0 max-w-full box-border appearance-none rounded-lg border border-[#d9d7cc] bg-[#f8f5ee] px-4 text-base text-[#17201d] scheme-light"
+                className="mt-2 block h-12 w-full min-w-0 max-w-full box-border appearance-none rounded-lg border border-[#d9d7cc] bg-[#f8f5ee] px-4 py-0 text-base leading-[48px] text-[#17201d] scheme-light"
               />
             </div>
 
@@ -872,7 +872,7 @@ export default function AppointmentBookingForm() {
                     </p>
                     <div
                       id="square-card-container"
-                      className={`mt-3 min-h-[48px] ${
+                      className={`mt-3 -mb-9 min-h-[48px] ${
                         paymentUncertain ? "pointer-events-none opacity-50" : ""
                       }`}
                     />
