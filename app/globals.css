@@ -90,6 +90,21 @@ body {
   appearance: -apple-pay-button;
   -apple-pay-button-type: plain;
   -apple-pay-button-style: black;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 6px;
+  background: #000;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+}
+
+@supports (-webkit-appearance: -apple-pay-button) {
+  .apple-pay-button > span {
+    display: none;
+  }
 }
 
 html {

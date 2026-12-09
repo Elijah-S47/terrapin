@@ -91,10 +91,39 @@ declare global {
 
 const APPLICATION_ID = process.env.NEXT_PUBLIC_SQUARE_APPLICATION_ID;
 const LOCATION_ID = process.env.NEXT_PUBLIC_SQUARE_LOCATION_ID;
+const APPLE_PAY_SDK_URL =
+  "https://applepay.cdn-apple.com/jsapi/1.latest/apple-pay-sdk.js";
 const SQUARE_SDK_URL = "https://web.squarecdn.com/v1/square.js";
 const TIME_ZONE = "America/Denver";
 
+let applePaySdkPromise: Promise<void> | undefined;
 let squareSdkPromise: Promise<void> | undefined;
+
+function loadApplePaySdk() {
+  if ("ApplePaySession" in window) return Promise.resolve();
+  if (applePaySdkPromise) return applePaySdkPromise;
+
+  applePaySdkPromise = new Promise<void>((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = APPLE_PAY_SDK_URL;
+    script.async = true;
+    script.crossOrigin = "anonymous";
+    script.onload = () => {
+      if ("ApplePaySession" in window) resolve();
+      else {
+        reject(new Error("Apple Pay’s web SDK did not initialize."));
+      }
+    };
+    script.onerror = () =>
+      reject(new Error("Could not load Apple Pay’s web SDK."));
+    document.head.appendChild(script);
+  }).catch((error: unknown) => {
+    applePaySdkPromise = undefined;
+    throw error;
+  });
+
+  return applePaySdkPromise;
+}
 
 function loadSquareSdk() {
   if (window.Square) return Promise.resolve();
@@ -287,6 +316,13 @@ export default function AppointmentBookingForm() {
     let attachedCard: SquareCard | undefined;
 
     async function setupPaymentMethods() {
+      const applePaySdkReady = loadApplePaySdk()
+        .then(() => true)
+        .catch((cause: unknown) => {
+          console.info("Apple Pay’s web SDK is unavailable.", cause);
+          return false;
+        });
+
       try {
         setSdkError("");
         setCardReady(false);
@@ -308,16 +344,6 @@ export default function AppointmentBookingForm() {
         setCardReady(true);
 
         try {
-          const applePay = await payments.applePay(paymentRequest);
-          if (!disposed) {
-            applePayElement.current = applePay;
-            setApplePayReady(true);
-          }
-        } catch (cause) {
-          console.info("Apple Pay is unavailable for this booking session.", cause);
-        }
-
-        try {
           const googlePay = await payments.googlePay(paymentRequest);
           if (disposed) return;
           await googlePay.attach("#square-google-pay-container");
@@ -328,6 +354,18 @@ export default function AppointmentBookingForm() {
             "Google Pay is unavailable for this booking session.",
             cause,
           );
+        }
+
+        await applePaySdkReady;
+        if (disposed) return;
+        try {
+          const applePay = await payments.applePay(paymentRequest);
+          if (!disposed) {
+            applePayElement.current = applePay;
+            setApplePayReady(true);
+          }
+        } catch (cause) {
+          console.info("Apple Pay is unavailable for this booking session.", cause);
         }
       } catch (cause) {
         if (!disposed) {
@@ -821,7 +859,9 @@ export default function AppointmentBookingForm() {
                           void submitBooking(event, "applePay")
                         }
                         className="apple-pay-button min-h-12 w-full disabled:cursor-not-allowed disabled:opacity-50"
-                      />
+                      >
+                        <span>Apple Pay</span>
+                      </button>
                     )}
                     <div
                       id="square-google-pay-container"
