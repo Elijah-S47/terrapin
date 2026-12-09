@@ -12,14 +12,14 @@ export default function Testimonials() {
           <div className="relative aspect-[4/5] overflow-hidden rounded-[48%_48%_12px_12px] bg-[#d7d4c8]">
             <Image
               src="/images/crystal-still.jpg"
-              alt="Crystal Still, owner and massage therapist at Terrapin Massage"
+              alt="Crystal Still, LMT, owner and massage therapist at Terrapin Massage"
               fill
               sizes="(max-width: 768px) 90vw, 360px"
               className="object-cover object-center"
             />
           </div>
           <p className="mt-4 text-center text-xs font-semibold uppercase tracking-[.18em] text-[#777a65]">
-            Crystal Still · Owner &amp; Massage Therapist
+            Crystal Still, LMT · Owner &amp; Massage Therapist
           </p>
         </div>
         <div className="text-center md:text-left">
