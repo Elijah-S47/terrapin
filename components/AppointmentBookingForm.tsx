@@ -509,9 +509,6 @@ export default function AppointmentBookingForm() {
             formData.get("cancellationPolicyAccepted") === "on",
           paymentTermsAccepted:
             formData.get("paymentTermsAccepted") === "on",
-          futureCardConsent:
-            method === "card" &&
-            formData.get("futureCardConsent") === "on",
         }),
       });
       const result = (await response.json()) as
@@ -808,79 +805,6 @@ export default function AppointmentBookingForm() {
                   />
                 </label>
 
-                <div>
-                  <p className="text-sm font-semibold">Pay securely with Square</p>
-                  <p className="mt-1 text-sm leading-6 text-[#62665b]">
-                    The full service price of {priceLabel(selectedService)} will
-                    be charged when you book. Card-entry payments are saved
-                    securely with Square for this appointment. Apple Pay and
-                    Google Pay are not saved.
-                  </p>
-                  <div
-                    id="square-card-container"
-                    className={`mt-3 min-h-[48px] rounded-lg border border-[#d9d7cc] bg-[#f8f5ee] p-3 ${
-                      paymentUncertain ? "pointer-events-none opacity-50" : ""
-                    }`}
-                  />
-                  {sdkError && (
-                    <p role="alert" className="mt-2 text-sm text-[#8b3d42]">
-                      {sdkError}
-                    </p>
-                  )}
-                  {!APPLICATION_ID || !LOCATION_ID ? (
-                    <p role="alert" className="mt-2 text-sm text-[#8b3d42]">
-                      Square&apos;s public application settings are missing.
-                    </p>
-                  ) : null}
-                </div>
-
-                <div className="space-y-3">
-                  {applePayReady || googlePayReady ? (
-                    <p className="text-center text-xs font-semibold uppercase tracking-[.12em] text-[#62665b]">
-                      Or pay with
-                    </p>
-                  ) : !walletsInitialized ? (
-                    <p className="text-center text-xs text-[#62665b]">
-                      Preparing wallet payment options…
-                    </p>
-                  ) : null}
-                  <div
-                    className={`grid gap-3 sm:grid-cols-2 ${
-                      walletsInitialized && !applePayReady && !googlePayReady
-                        ? "hidden"
-                        : ""
-                    }`}
-                  >
-                    {applePayReady && (
-                      <button
-                        type="button"
-                        aria-label={`Pay ${priceLabel(selectedService)} with Apple Pay`}
-                        disabled={isPaymentMethodDisabled("applePay")}
-                        onClick={(event) =>
-                          void submitBooking(event, "applePay")
-                        }
-                        className="apple-pay-button min-h-12 w-full disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <span>Apple Pay</span>
-                      </button>
-                    )}
-                    <div
-                      id="square-google-pay-container"
-                      onClick={(event) =>
-                        void submitBooking(event, "googlePay")
-                      }
-                      className={`min-h-12 ${
-                        walletsInitialized && !googlePayReady ? "hidden" : ""
-                      } ${
-                        isPaymentMethodDisabled("googlePay")
-                          ? "pointer-events-none opacity-50"
-                          : ""
-                      }`}
-                      aria-disabled={isPaymentMethodDisabled("googlePay")}
-                    />
-                  </div>
-                </div>
-
                 <div className="space-y-4 rounded-xl border border-[#d9d7cc] bg-[#f8f5ee] p-4 text-sm leading-6 text-[#17201d]">
                   <p>
                     Please cancel or reschedule by 12:00 p.m. Mountain Time on
@@ -920,19 +844,81 @@ export default function AppointmentBookingForm() {
                       will be invoiced separately.
                     </span>
                   </label>
-                  <label className="flex items-start gap-3">
-                    <input
-                      type="checkbox"
-                      name="futureCardConsent"
-                      onClick={preventConsentChange}
-                      className="mt-1 size-4 shrink-0 accent-[#394438]"
+                </div>
+
+                <div className="space-y-4 rounded-xl border border-[#d9d7cc] bg-[#f8f5ee] p-4 text-sm leading-6 text-[#17201d]">
+                  <div>
+                    <p className="font-semibold">Pay securely with Square</p>
+                    <p className="mt-1 text-[#62665b]">
+                      The full service price of {priceLabel(selectedService)} will
+                      be charged when you book. Card-entry payments are saved
+                      securely with Square for this appointment. Apple Pay and
+                      Google Pay are not saved.
+                    </p>
+                    <div
+                      id="square-card-container"
+                      className={`mt-3 min-h-[48px] ${
+                        paymentUncertain ? "pointer-events-none opacity-50" : ""
+                      }`}
                     />
-                    <span>
-                      If I pay by entering a card, I also authorize that card
-                      to be saved for future purchases. Apple Pay and Google
-                      Pay are not saved for future use.
-                    </span>
-                  </label>
+                    {sdkError && (
+                      <p role="alert" className="mt-2 text-sm text-[#8b3d42]">
+                        {sdkError}
+                      </p>
+                    )}
+                    {!APPLICATION_ID || !LOCATION_ID ? (
+                      <p role="alert" className="mt-2 text-sm text-[#8b3d42]">
+                        Square&apos;s public application settings are missing.
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="space-y-3">
+                    {applePayReady || googlePayReady ? (
+                      <p className="text-center text-xs font-semibold uppercase tracking-[.12em] text-[#62665b]">
+                        Or pay with
+                      </p>
+                    ) : !walletsInitialized ? (
+                      <p className="text-center text-xs text-[#62665b]">
+                        Preparing wallet payment options…
+                      </p>
+                    ) : null}
+                    <div
+                      className={`grid gap-3 sm:grid-cols-2 ${
+                        walletsInitialized && !applePayReady && !googlePayReady
+                          ? "hidden"
+                          : ""
+                      }`}
+                    >
+                      {applePayReady && (
+                        <button
+                          type="button"
+                          aria-label={`Pay ${priceLabel(selectedService)} with Apple Pay`}
+                          disabled={isPaymentMethodDisabled("applePay")}
+                          onClick={(event) =>
+                            void submitBooking(event, "applePay")
+                          }
+                          className="apple-pay-button min-h-12 w-full disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <span>Apple Pay</span>
+                        </button>
+                      )}
+                      <div
+                        id="square-google-pay-container"
+                        onClick={(event) =>
+                          void submitBooking(event, "googlePay")
+                        }
+                        className={`min-h-12 ${
+                          walletsInitialized && !googlePayReady ? "hidden" : ""
+                        } ${
+                          isPaymentMethodDisabled("googlePay")
+                            ? "pointer-events-none opacity-50"
+                            : ""
+                        }`}
+                        aria-disabled={isPaymentMethodDisabled("googlePay")}
+                      />
+                    </div>
+                  </div>
                 </div>
 
                 {error && (

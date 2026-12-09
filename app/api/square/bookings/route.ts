@@ -29,7 +29,6 @@ type BookingRequest = {
   note?: unknown;
   cancellationPolicyAccepted?: unknown;
   paymentTermsAccepted?: unknown;
-  futureCardConsent?: unknown;
 };
 
 type SquareCustomer = { id: string };
@@ -169,9 +168,7 @@ export async function POST(request: Request) {
     !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
     !phone ||
     input.cancellationPolicyAccepted !== true ||
-    input.paymentTermsAccepted !== true ||
-    typeof input.futureCardConsent !== "boolean" ||
-    (checkoutMethod !== "card" && input.futureCardConsent)
+    input.paymentTermsAccepted !== true
   ) {
     return Response.json(
       { error: "Complete the required booking details and permissions." },
@@ -236,7 +233,6 @@ export async function POST(request: Request) {
     const consentNote = [
       `Customer accepted the cancellation policy and authorized the full service price charge at booking at ${new Date().toISOString()}.`,
       "An applicable late-cancellation fee is an additional 50% of the service price; card payments may be charged to the saved card, while Apple Pay and Google Pay are not saved and the fee will be invoiced separately.",
-      `Future purchases card consent: ${input.futureCardConsent ? "yes" : "no"}.`,
       note ? `Customer note: ${note}` : "",
     ]
       .filter(Boolean)
