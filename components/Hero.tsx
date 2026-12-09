@@ -2,19 +2,10 @@
 
 import Image from "next/image";
 import { useRef } from "react";
-import { Allura, Cormorant_Garamond, Montserrat } from "next/font/google";
 import ArrowUpRight from "@/components/ArrowUpRight";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
-
-const serif = Cormorant_Garamond({
-  subsets: ["latin"],
-  weight: ["400", "500"],
-});
-
-const script = Allura({ subsets: ["latin"], weight: "400" });
-const sans = Montserrat({ subsets: ["latin"], weight: ["400", "500", "600"] });
 
 function ArrowDown() {
   return (
@@ -104,7 +95,7 @@ export default function Hero() {
   return (
     <section
       ref={hero}
-      className={`${sans.className} relative z-10 isolate min-h-[100svh] overflow-hidden bg-transparent text-[#f7f0e4]`}
+      className="font-montserrat relative z-10 isolate min-h-[100svh] overflow-hidden bg-transparent text-[#f7f0e4]"
     >
       <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(12,22,15,.82)_0%,rgba(12,22,15,.66)_52%,rgba(12,22,15,.38)_100%)]" />
       <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(8,16,11,.3)_0%,transparent_31%,rgba(8,15,10,.14)_66%,rgba(8,15,10,.6)_100%)]" />
@@ -145,10 +136,10 @@ export default function Hero() {
       <div className="relative z-10 mx-auto flex min-h-[100svh] max-w-[1500px] flex-col px-6 sm:px-10 lg:px-16">
         <header data-reveal className="flex h-[112px] items-center justify-between border-b border-[#f7f0e4]/25 sm:h-[126px]">
           <a href="#" aria-label="Terrapin Massage home" className="flex items-center gap-3.5 sm:gap-5">
-            <span className={`${serif.className} grid size-[58px] place-items-center rounded-full border border-[#f7f0e4] text-[31px] sm:size-[66px] sm:text-[35px]`}>T</span>
+            <span className="font-cormorant grid size-[58px] place-items-center rounded-full border border-[#f7f0e4] text-[31px] sm:size-[66px] sm:text-[35px]">T</span>
             <span className="leading-none">
               <span className="block text-[13px] font-semibold tracking-[.25em] sm:text-[15px]">TERRAPIN</span>
-              <span className={`${script.className} mt-1 block text-[24px] leading-none text-[#e2a1a6] sm:text-[28px]`}>Massage</span>
+              <span className="font-allura mt-1 block text-[24px] leading-none text-[#e2a1a6] sm:text-[28px]">Massage</span>
             </span>
           </a>
 
@@ -165,10 +156,10 @@ export default function Hero() {
             Grounded healing · Casper, Wyoming
           </p>
 
-          <h1 data-reveal className={`${serif.className} max-w-[82%] text-[clamp(4.2rem,20vw,7rem)] font-normal leading-[.72] tracking-[-.055em] sm:max-w-[650px] sm:text-[8.5rem]`}>
+          <h1 data-reveal className="font-cormorant max-w-[82%] text-[clamp(4.2rem,20vw,7rem)] font-normal leading-[.72] tracking-[-.055em] sm:max-w-[650px] sm:text-[8.5rem]">
             Move<br />
             <span className="ml-[.04em]">toward</span><br />
-            <span className={`${script.className} inline-block translate-y-[.08em] font-normal tracking-normal text-[#dda0a6]`}>relief</span>
+            <span className="font-allura inline-block translate-y-[.08em] font-normal tracking-normal text-[#dda0a6]">relief</span>
             <span className="ml-1 text-[.42em] text-[#f7f0e4]">.</span>
           </h1>
 
