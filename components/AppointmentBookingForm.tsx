@@ -4,7 +4,6 @@ import {
   useEffect,
   useRef,
   useState,
-  useSyncExternalStore,
   type FormEvent,
 } from "react";
 import ArrowUpRight from "@/components/ArrowUpRight";
@@ -112,37 +111,16 @@ function dateStringInTimeZone(date: Date, timeZone: string) {
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
-function formatTime(value: string, businessDate: string, timeZone: string) {
-  const appointment = new Date(value);
-  const time = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(appointment);
-
-  if (dateStringInTimeZone(appointment, timeZone) === businessDate) return time;
-
+function formatTime(value: string) {
   return new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    weekday: "short",
-    month: "short",
-    day: "numeric",
+    timeZone: TIME_ZONE,
     hour: "numeric",
     minute: "2-digit",
-  }).format(appointment);
+  }).format(new Date(value));
 }
 
 function businessDateString(date: Date) {
   return dateStringInTimeZone(date, TIME_ZONE);
-}
-
-function subscribeToTimeZoneChange(onChange: () => void) {
-  window.addEventListener("focus", onChange);
-  return () => window.removeEventListener("focus", onChange);
-}
-
-function getBrowserTimeZone() {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone || TIME_ZONE;
 }
 
 function errorMessage(data: unknown, fallback: string) {
@@ -161,11 +139,6 @@ export default function AppointmentBookingForm() {
   const [services, setServices] = useState<Service[]>([]);
   const [serviceId, setServiceId] = useState("");
   const [date, setDate] = useState(() => businessDateString(new Date()));
-  const displayTimeZone = useSyncExternalStore(
-    subscribeToTimeZoneChange,
-    getBrowserTimeZone,
-    () => TIME_ZONE,
-  );
   const [availabilityResult, setAvailabilityResult] = useState<{
     key: string;
     slots: Slot[];
@@ -360,7 +333,7 @@ export default function AppointmentBookingForm() {
             day: "numeric",
             hour: "numeric",
             minute: "2-digit",
-            timeZone: displayTimeZone,
+            timeZone: TIME_ZONE,
             timeZoneName: "short",
           },
         ).format(new Date(result.startAt))}.`,
@@ -452,7 +425,7 @@ export default function AppointmentBookingForm() {
 
             <div className="mt-8 min-w-0">
               <label htmlFor="appointment-date" className="text-sm font-semibold">
-                Appointment date (business time)
+                Date (Mountain Time)
               </label>
               <input
                 id="appointment-date"
@@ -471,7 +444,7 @@ export default function AppointmentBookingForm() {
 
             <div className="mt-8">
               <p className="text-sm font-semibold">
-                Available times (your local time zone)
+                Available times (Mountain Time)
               </p>
               {loadingSlots ? (
                 <p className="mt-3 text-sm text-[#f7f0e4]/70">Checking Square…</p>
@@ -501,11 +474,7 @@ export default function AppointmentBookingForm() {
                           : "border-[#d9d7cc] bg-[#f8f5ee] text-[#17201d] hover:border-[#9b9d88] active:bg-[#e3e1d6]"
                       }`}
                     >
-                      {formatTime(
-                        slot.startAt,
-                        date,
-                        displayTimeZone,
-                      )}
+                      {formatTime(slot.startAt)}
                     </button>
                   ))}
                 </div>
