@@ -21,7 +21,18 @@ type Slot = {
 
 type SquareCard = {
   attach(selector: string): Promise<void>;
-  tokenize(): Promise<{
+  tokenize(verificationDetails: {
+    billingContact: {
+      givenName: string;
+      familyName: string;
+      email: string;
+      phone: string;
+      countryCode: string;
+    };
+    intent: "STORE";
+    customerInitiated: true;
+    sellerKeyedIn: false;
+  }): Promise<{
     status: string;
     token?: string;
     errors?: Array<{ message?: string }>;
@@ -247,7 +258,18 @@ export default function AppointmentBookingForm() {
     setSubmitting(true);
     setError("");
     try {
-      const tokenized = await cardElement.current.tokenize();
+      const tokenized = await cardElement.current.tokenize({
+        billingContact: {
+          givenName: String(formData.get("firstName") ?? ""),
+          familyName: String(formData.get("lastName") ?? ""),
+          email: String(formData.get("email") ?? ""),
+          phone: String(formData.get("phone") ?? ""),
+          countryCode: "US",
+        },
+        intent: "STORE",
+        customerInitiated: true,
+        sellerKeyedIn: false,
+      });
       if (tokenized.status !== "OK" || !tokenized.token) {
         throw new Error(
           tokenized.errors?.map((item) => item.message).filter(Boolean).join(" ") ||
