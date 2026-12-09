@@ -844,12 +844,12 @@ export default function AppointmentBookingForm() {
                   <p>
                     Please cancel or reschedule by 12:00 p.m. Mountain Time on
                     the day before your appointment. A late cancellation may
-                    result in a fee of 50% of the service price (
+                    result in an additional fee of 50% of the service price (
                     {priceLabel({
                       ...selectedService,
                       amount: Math.round(selectedService.amount / 2),
                     })}
-                    ).
+                    ), in addition to the full service price charged at booking.
                   </p>
                   <label className="flex items-start gap-3">
                     <input
@@ -871,11 +871,12 @@ export default function AppointmentBookingForm() {
                     />
                     <span>
                       I authorize the full service price to be charged now. If
-                      I pay by entering a card, I authorize Square to save it
-                      for this appointment and charge any applicable
-                      late-cancellation fee. If I pay with Apple Pay or Google
-                      Pay, I understand the wallet is not saved and any
-                      applicable fee will be invoiced separately.
+                      a late-cancellation fee applies, I authorize an
+                      additional charge of 50% of the service price. If I pay
+                      by entering a card, this may be charged to the card saved
+                      for this appointment. If I pay with Apple Pay or Google
+                      Pay, I understand the wallet is not saved and the fee
+                      will be invoiced separately.
                     </span>
                   </label>
                   <label className="flex items-start gap-3">

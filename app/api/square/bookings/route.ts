@@ -225,7 +225,7 @@ export async function POST(request: Request) {
 
     const consentNote = [
       `Customer accepted the cancellation policy and authorized the full service price charge at booking at ${new Date().toISOString()}.`,
-      "Card payments may be saved for this appointment; Apple Pay and Google Pay are not saved, and any applicable late-cancellation fee will be invoiced separately.",
+      "An applicable late-cancellation fee is an additional 50% of the service price; card payments may be charged to the saved card, while Apple Pay and Google Pay are not saved and the fee will be invoiced separately.",
       `Future purchases card consent: ${input.futureCardConsent ? "yes" : "no"}.`,
       note ? `Customer note: ${note}` : "",
     ]
