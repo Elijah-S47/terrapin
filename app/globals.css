@@ -85,6 +85,13 @@ body {
   font-family: Arial, Helvetica, sans-serif;
 }
 
+.apple-pay-button {
+  -webkit-appearance: -apple-pay-button;
+  appearance: -apple-pay-button;
+  -apple-pay-button-type: plain;
+  -apple-pay-button-style: black;
+}
+
 html {
   background-color: #172119;
 }

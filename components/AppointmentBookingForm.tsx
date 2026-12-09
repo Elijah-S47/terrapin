@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type MouseEvent,
 } from "react";
 import ArrowUpRight from "@/components/ArrowUpRight";
 
@@ -24,9 +25,16 @@ type Slot = {
   durationMinutes: number;
 };
 
+type SquareTokenResult = {
+  status: string;
+  token?: string;
+  errors?: Array<{ message?: string }>;
+};
+
 type SquareCard = {
   attach(selector: string): Promise<void>;
   tokenize(verificationDetails: {
+    amount: string;
     billingContact: {
       givenName: string;
       familyName: string;
@@ -34,19 +42,41 @@ type SquareCard = {
       phone: string;
       countryCode: string;
     };
-    intent: "STORE";
+    currencyCode: string;
+    intent: "CHARGE_AND_STORE";
     customerInitiated: true;
     sellerKeyedIn: false;
-  }): Promise<{
-    status: string;
-    token?: string;
-    errors?: Array<{ message?: string }>;
-  }>;
+  }): Promise<SquareTokenResult>;
   destroy(): Promise<void>;
+};
+
+type SquareWallet = {
+  tokenize(): Promise<SquareTokenResult>;
+};
+
+type SquareGooglePay = SquareWallet & {
+  attach(selector: string): Promise<void>;
+};
+
+type SquarePaymentRequest = {
+  countryCode: string;
+  currencyCode: string;
+  total: { amount: string; label: string };
 };
 
 type SquarePayments = {
   card(): Promise<SquareCard>;
+  paymentRequest(request: SquarePaymentRequest): object;
+  applePay(request: object): Promise<SquareWallet>;
+  googlePay(request: object): Promise<SquareGooglePay>;
+};
+
+type CheckoutMethod = "card" | "applePay" | "googlePay";
+
+type PaymentAttempt = {
+  id: string;
+  method: CheckoutMethod;
+  sourceId?: string;
 };
 
 type SquareSdk = {
@@ -150,9 +180,18 @@ export default function AppointmentBookingForm() {
   const [sdkError, setSdkError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [cardReady, setCardReady] = useState(false);
+  const [applePayReady, setApplePayReady] = useState(false);
+  const [googlePayReady, setGooglePayReady] = useState(false);
+  const [paymentNeedsSupport, setPaymentNeedsSupport] = useState(false);
+  const [paymentUncertain, setPaymentUncertain] = useState(false);
+  const [uncertainPaymentMethod, setUncertainPaymentMethod] =
+    useState<CheckoutMethod | null>(null);
   const [confirmed, setConfirmed] = useState("");
   const [today] = useState(() => businessDateString(new Date()));
   const cardElement = useRef<SquareCard | null>(null);
+  const applePayElement = useRef<SquareWallet | null>(null);
+  const googlePayElement = useRef<SquareGooglePay | null>(null);
+  const paymentAttempt = useRef<PaymentAttempt | null>(null);
 
   const selectedService = services.find((service) => service.id === serviceId);
   const availabilityKey = `${serviceId}:${date}`;
@@ -160,6 +199,14 @@ export default function AppointmentBookingForm() {
     availabilityResult?.key === availabilityKey ? availabilityResult : null;
   const slots = currentAvailability?.slots ?? [];
   const loadingSlots = Boolean(serviceId && date && !currentAvailability);
+  const formLocked = submitting || paymentNeedsSupport || paymentUncertain;
+  const isPaymentMethodDisabled = (method: CheckoutMethod) =>
+    submitting ||
+    paymentNeedsSupport ||
+    (paymentUncertain && uncertainPaymentMethod !== method);
+  const preventConsentChange = (event: MouseEvent<HTMLInputElement>) => {
+    if (formLocked) event.preventDefault();
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -221,18 +268,34 @@ export default function AppointmentBookingForm() {
   }, [serviceId, date, availabilityKey]);
 
   useEffect(() => {
-    if (!selectedSlot || !APPLICATION_ID || !LOCATION_ID) return;
+    const service = selectedService;
+    if (!selectedSlot || !service || !APPLICATION_ID || !LOCATION_ID) {
+      return;
+    }
     const applicationId = APPLICATION_ID;
     const locationId = LOCATION_ID;
+    const paymentRequestDetails: SquarePaymentRequest = {
+      countryCode: "US",
+      currencyCode: service.currency,
+      total: {
+        amount: (service.amount / 100).toFixed(2),
+        label: `${service.name} appointment`,
+      },
+    };
     let disposed = false;
     let attachedCard: SquareCard | undefined;
 
-    async function setupCard() {
+    async function setupPaymentMethods() {
       try {
         setSdkError("");
+        setCardReady(false);
+        setApplePayReady(false);
+        setGooglePayReady(false);
         await loadSquareSdk();
         if (disposed || !window.Square) return;
         const payments = window.Square.payments(applicationId, locationId);
+        const paymentRequest = payments.paymentRequest(paymentRequestDetails);
+
         attachedCard = await payments.card();
         if (disposed) {
           await attachedCard.destroy();
@@ -241,6 +304,29 @@ export default function AppointmentBookingForm() {
         await attachedCard.attach("#square-card-container");
         cardElement.current = attachedCard;
         setCardReady(true);
+
+        try {
+          const applePay = await payments.applePay(paymentRequest);
+          if (!disposed) {
+            applePayElement.current = applePay;
+            setApplePayReady(true);
+          }
+        } catch (cause) {
+          console.info("Apple Pay is unavailable for this booking session.", cause);
+        }
+
+        try {
+          const googlePay = await payments.googlePay(paymentRequest);
+          if (disposed) return;
+          await googlePay.attach("#square-google-pay-container");
+          googlePayElement.current = googlePay;
+          setGooglePayReady(true);
+        } catch (cause) {
+          console.info(
+            "Google Pay is unavailable for this booking session.",
+            cause,
+          );
+        }
       } catch (cause) {
         if (!disposed) {
           setSdkError(
@@ -252,30 +338,72 @@ export default function AppointmentBookingForm() {
       }
     }
 
-    void setupCard();
+    void setupPaymentMethods();
     return () => {
       disposed = true;
       cardElement.current = null;
+      applePayElement.current = null;
+      googlePayElement.current = null;
       setCardReady(false);
+      setApplePayReady(false);
+      setGooglePayReady(false);
+      document
+        .getElementById("square-google-pay-container")
+        ?.replaceChildren();
       if (attachedCard) void attachedCard.destroy();
     };
-  }, [selectedSlot]);
+  }, [selectedService, selectedSlot]);
 
-  async function submitBooking(event: FormEvent<HTMLFormElement>) {
+  async function submitBooking(
+    event: FormEvent<HTMLFormElement> | MouseEvent<HTMLElement>,
+    method: CheckoutMethod,
+  ) {
     event.preventDefault();
-    if (!selectedService || !selectedSlot || !cardElement.current) {
+    if (submitting || paymentNeedsSupport) return;
+    const form =
+      event.currentTarget instanceof HTMLFormElement
+        ? event.currentTarget
+        : event.currentTarget.closest("form");
+    if (!form?.reportValidity()) return;
+
+    if (!selectedService || !selectedSlot) {
       setError(
-        sdkError ||
-          "Choose a service and time, then wait for the secure card form to load.",
+        "Choose a service and time before continuing.",
       );
       return;
     }
 
-    const formData = new FormData(event.currentTarget);
-    setSubmitting(true);
-    setError("");
-    try {
-      const tokenized = await cardElement.current.tokenize({
+    const attempt = paymentAttempt.current;
+    if (attempt && attempt.method !== method) {
+      setError(
+        "Please retry with the same payment method, or choose a different appointment time to start over.",
+      );
+      return;
+    }
+
+    const currentAttempt =
+      attempt ?? { id: crypto.randomUUID(), method };
+    paymentAttempt.current = currentAttempt;
+    const formData = new FormData(form);
+
+    let tokenization: Promise<SquareTokenResult>;
+    if (currentAttempt.sourceId) {
+      tokenization = Promise.resolve({
+        status: "OK",
+        token: currentAttempt.sourceId,
+      });
+    } else if (method === "card") {
+      const card = cardElement.current;
+      if (!card) {
+        setError(
+          sdkError ||
+            "Wait for Square’s secure card form to load, then try again.",
+        );
+        paymentAttempt.current = null;
+        return;
+      }
+      tokenization = card.tokenize({
+        amount: (selectedService.amount / 100).toFixed(2),
         billingContact: {
           givenName: String(formData.get("firstName") ?? ""),
           familyName: String(formData.get("lastName") ?? ""),
@@ -283,23 +411,47 @@ export default function AppointmentBookingForm() {
           phone: String(formData.get("phone") ?? ""),
           countryCode: "US",
         },
-        intent: "STORE",
+        currencyCode: selectedService.currency,
+        intent: "CHARGE_AND_STORE",
         customerInitiated: true,
         sellerKeyedIn: false,
       });
+    } else {
+      const wallet =
+        method === "applePay"
+          ? applePayElement.current
+          : googlePayElement.current;
+      if (!wallet) {
+        setError("This wallet is unavailable. Please pay by card instead.");
+        paymentAttempt.current = null;
+        return;
+      }
+      tokenization = wallet.tokenize();
+    }
+
+    setSubmitting(true);
+    setError("");
+    let requestSent = false;
+    let serverResolved = false;
+    try {
+      const tokenized = await tokenization;
       if (tokenized.status !== "OK" || !tokenized.token) {
         throw new Error(
           tokenized.errors?.map((item) => item.message).filter(Boolean).join(" ") ||
             "Please check your card details and try again.",
         );
       }
+      currentAttempt.sourceId = tokenized.token;
 
+      requestSent = true;
       const response = await fetch("/api/square/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          attemptId: crypto.randomUUID(),
+          attemptId: currentAttempt.id,
           serviceVariationId: selectedService.id,
+          expectedAmount: selectedService.amount,
+          expectedCurrency: selectedService.currency,
           date,
           startAt: selectedSlot.startAt,
           teamMemberId: selectedSlot.teamMemberId,
@@ -317,12 +469,33 @@ export default function AppointmentBookingForm() {
       });
       const result = (await response.json()) as
         | { bookingId: string; startAt: string }
-        | { error?: string };
+        | {
+            error?: string;
+            paymentState?: "not_charged" | "refunded" | "unknown";
+            retrySameAttempt?: boolean;
+          };
+      serverResolved = true;
       if (!response.ok || !("bookingId" in result)) {
+        if ("retrySameAttempt" in result && result.retrySameAttempt) {
+          setPaymentUncertain(true);
+          setUncertainPaymentMethod(method);
+        } else if (
+          "paymentState" in result &&
+          result.paymentState === "unknown"
+        ) {
+          setPaymentNeedsSupport(true);
+        } else {
+          paymentAttempt.current = null;
+          setPaymentUncertain(false);
+          setUncertainPaymentMethod(null);
+        }
         throw new Error(
           errorMessage(result, "We couldn’t complete the booking."),
         );
       }
+      paymentAttempt.current = null;
+      setPaymentUncertain(false);
+      setUncertainPaymentMethod(null);
       setConfirmed(
         `Your ${selectedService.name} appointment is confirmed for ${new Intl.DateTimeFormat(
           "en-US",
@@ -336,15 +509,26 @@ export default function AppointmentBookingForm() {
             timeZone: TIME_ZONE,
             timeZoneName: "short",
           },
-        ).format(new Date(result.startAt))}.`,
+        ).format(new Date(result.startAt))}. Payment of ${priceLabel(
+          selectedService,
+        )} was processed.`,
       );
       setSelectedSlot(null);
     } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "We couldn’t complete the booking. Please try again.",
-      );
+      if (requestSent && !serverResolved) {
+        setPaymentUncertain(true);
+        setUncertainPaymentMethod(method);
+        setError(
+          "We couldn’t confirm whether your payment or booking completed. Retry with the same payment method; don’t start a different booking. Contact Terrapin Massage if the issue continues.",
+        );
+      } else {
+        if (!requestSent) paymentAttempt.current = null;
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : "We couldn’t complete the booking. Please try again.",
+        );
+      }
     } finally {
       setSubmitting(false);
     }
@@ -400,9 +584,11 @@ export default function AppointmentBookingForm() {
                         name="service"
                         value={service.id}
                         checked={serviceId === service.id}
+                        disabled={paymentNeedsSupport || paymentUncertain}
                         onChange={() => {
                           setServiceId(service.id);
                           setSelectedSlot(null);
+                          paymentAttempt.current = null;
                           setConfirmed("");
                           setError("");
                         }}
@@ -432,9 +618,11 @@ export default function AppointmentBookingForm() {
                 type="date"
                 min={today}
                 value={date}
+                disabled={paymentNeedsSupport || paymentUncertain}
                 onChange={(event) => {
                   setDate(event.target.value);
                   setSelectedSlot(null);
+                  paymentAttempt.current = null;
                   setConfirmed("");
                   setError("");
                 }}
@@ -463,8 +651,10 @@ export default function AppointmentBookingForm() {
                       key={`${slot.startAt}-${slot.teamMemberId}`}
                       type="button"
                       aria-pressed={selectedSlot?.startAt === slot.startAt}
+                      disabled={paymentNeedsSupport || paymentUncertain}
                       onClick={() => {
                         setSelectedSlot(slot);
+                        paymentAttempt.current = null;
                         setConfirmed("");
                         setError("");
                       }}
@@ -491,7 +681,10 @@ export default function AppointmentBookingForm() {
             </h3>
 
             {selectedSlot && selectedService && (
-              <form className="mt-7 space-y-5" onSubmit={submitBooking}>
+              <form
+                className="mt-7 space-y-5"
+                onSubmit={(event) => void submitBooking(event, "card")}
+              >
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label className="text-sm font-medium">
                     First name
@@ -500,6 +693,7 @@ export default function AppointmentBookingForm() {
                       autoComplete="given-name"
                       required
                       maxLength={100}
+                      readOnly={formLocked}
                       className="mt-2 min-h-12 w-full rounded-lg border border-[#d9d7cc] bg-[#f8f5ee] px-3 text-[#17201d]"
                     />
                   </label>
@@ -510,6 +704,7 @@ export default function AppointmentBookingForm() {
                       autoComplete="family-name"
                       required
                       maxLength={100}
+                      readOnly={formLocked}
                       className="mt-2 min-h-12 w-full rounded-lg border border-[#d9d7cc] bg-[#f8f5ee] px-3 text-[#17201d]"
                     />
                   </label>
@@ -523,6 +718,7 @@ export default function AppointmentBookingForm() {
                     autoComplete="email"
                     required
                     maxLength={254}
+                    readOnly={formLocked}
                     className="mt-2 min-h-12 w-full rounded-lg border border-[#d9d7cc] bg-[#f8f5ee] px-3 text-[#17201d]"
                   />
                 </label>
@@ -536,6 +732,7 @@ export default function AppointmentBookingForm() {
                     required
                     maxLength={32}
                     placeholder="+1 (307) 555-0123"
+                    readOnly={formLocked}
                     className="mt-2 min-h-12 w-full rounded-lg border border-[#d9d7cc] bg-[#f8f5ee] px-3 text-[#17201d]"
                   />
                 </label>
@@ -546,19 +743,23 @@ export default function AppointmentBookingForm() {
                     name="note"
                     rows={2}
                     maxLength={500}
+                    readOnly={formLocked}
                     className="mt-2 w-full rounded-lg border border-[#d9d7cc] bg-[#f8f5ee] p-3 text-[#17201d]"
                   />
                 </label>
 
                 <div>
-                  <p className="text-sm font-semibold">Card on file</p>
+                  <p className="text-sm font-semibold">Pay securely with Square</p>
                   <p className="mt-1 text-sm leading-6 text-[#62665b]">
-                    A card is required to book. Square securely collects your
-                    card details; your card is not charged now.
+                    The full service price of {priceLabel(selectedService)} will
+                    be charged when you book. Square securely processes your
+                    payment, and your card will be saved for this appointment.
                   </p>
                   <div
                     id="square-card-container"
-                    className="mt-3 min-h-[48px] rounded-lg border border-[#d9d7cc] bg-[#f8f5ee] p-3"
+                    className={`mt-3 min-h-[48px] rounded-lg border border-[#d9d7cc] bg-[#f8f5ee] p-3 ${
+                      paymentUncertain ? "pointer-events-none opacity-50" : ""
+                    }`}
                   />
                   {sdkError && (
                     <p role="alert" className="mt-2 text-sm text-[#8b3d42]">
@@ -571,6 +772,37 @@ export default function AppointmentBookingForm() {
                     </p>
                   ) : null}
                 </div>
+
+                {(applePayReady || googlePayReady) && (
+                  <div className="space-y-3">
+                    <p className="text-center text-xs font-semibold uppercase tracking-[.12em] text-[#62665b]">
+                      Or pay with
+                    </p>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {applePayReady && (
+                        <button
+                          type="button"
+                          aria-label={`Pay ${priceLabel(selectedService)} with Apple Pay`}
+                          disabled={isPaymentMethodDisabled("applePay")}
+                          onClick={(event) =>
+                            void submitBooking(event, "applePay")
+                          }
+                          className="apple-pay-button min-h-12 w-full disabled:cursor-not-allowed disabled:opacity-50"
+                        />
+                      )}
+                      <div
+                        id="square-google-pay-container"
+                        onClick={(event) =>
+                          void submitBooking(event, "googlePay")
+                        }
+                        className={`min-h-12 ${
+                          googlePayReady ? "" : "hidden"
+                        }                                                 ${isPaymentMethodDisabled("googlePay") ? "pointer-events-none opacity-50" : ""}`}
+                        aria-disabled={isPaymentMethodDisabled("googlePay")}
+                      />
+                    </div>
+                  </div>
+                )}
 
                 <div className="space-y-4 rounded-xl border border-[#d9d7cc] bg-[#f8f5ee] p-4 text-sm leading-6 text-[#17201d]">
                   <p>
@@ -588,6 +820,7 @@ export default function AppointmentBookingForm() {
                       type="checkbox"
                       name="cancellationPolicyAccepted"
                       required
+                      onClick={preventConsentChange}
                       className="mt-1 size-4 shrink-0 accent-[#394438]"
                     />
                     <span>I have read and agree to the cancellation policy.</span>
@@ -597,11 +830,13 @@ export default function AppointmentBookingForm() {
                       type="checkbox"
                       name="cardOnFileAccepted"
                       required
+                      onClick={preventConsentChange}
                       className="mt-1 size-4 shrink-0 accent-[#394438]"
                     />
                     <span>
-                      I authorize Terrapin Massage to securely store this card
-                      with Square for this appointment and charge an applicable
+                      I authorize Terrapin Massage to charge the full service
+                      price now and securely save this payment method with
+                      Square for this appointment, including any applicable
                       late-cancellation fee under the policy above.
                     </span>
                   </label>
@@ -609,6 +844,7 @@ export default function AppointmentBookingForm() {
                     <input
                       type="checkbox"
                       name="futureCardConsent"
+                      onClick={preventConsentChange}
                       className="mt-1 size-4 shrink-0 accent-[#394438]"
                     />
                     <span>
@@ -626,12 +862,16 @@ export default function AppointmentBookingForm() {
 
                 <button
                   type="submit"
-                  disabled={submitting || !!sdkError || !cardReady}
+                  disabled={
+                    isPaymentMethodDisabled("card") ||
+                    !!sdkError ||
+                    !cardReady
+                  }
                   className="group flex min-h-14 w-full items-center justify-between rounded-full bg-[#e2a1a6] px-6 text-xs font-semibold tracking-[.12em] text-[#242a23] transition-colors hover:bg-[#f0b8bc] active:bg-[#c8868d] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {submitting
-                    ? "SECURELY SUBMITTING…"
-                    : `BOOK ${priceLabel(selectedService)}`}
+                    ? "PROCESSING PAYMENT…"
+                    : `PAY ${priceLabel(selectedService)} & BOOK`}
                   <ArrowUpRight />
                 </button>
                 <p className="text-center text-xs text-[#f7f0e4]/70">

@@ -15,6 +15,8 @@ export const dynamic = "force-dynamic";
 type BookingRequest = {
   attemptId?: unknown;
   serviceVariationId?: unknown;
+  expectedAmount?: unknown;
+  expectedCurrency?: unknown;
   date?: unknown;
   startAt?: unknown;
   teamMemberId?: unknown;
@@ -31,8 +33,15 @@ type BookingRequest = {
 
 type SquareCustomer = { id: string };
 type SquareCard = { id: string };
+type SquarePayment = {
+  id: string;
+  status?: string;
+  refunded_money?: { amount?: number };
+};
+type SquareRefund = { id?: string; status?: string };
 type SquareBooking = {
   id: string;
+  version?: number;
   status?: string;
   start_at?: string;
 };
@@ -45,6 +54,7 @@ function isSameOrigin(request: Request) {
     forwardedHost?.split(",")[0].trim() ||
     request.headers.get("host") ||
     new URL(request.url).host;
+
   try {
     return new URL(origin).host === requestHost;
   } catch {
@@ -135,6 +145,10 @@ export async function POST(request: Request) {
   if (
     !isUuid(attemptId) ||
     !serviceVariationId ||
+    typeof input.expectedAmount !== "number" ||
+    !Number.isSafeInteger(input.expectedAmount) ||
+    typeof input.expectedCurrency !== "string" ||
+    !input.expectedCurrency ||
     !validCalendarDate(date) ||
     !startAt ||
     Number.isNaN(Date.parse(startAt)) ||
@@ -154,6 +168,15 @@ export async function POST(request: Request) {
     );
   }
 
+  let paymentId: string | undefined;
+  let cardId: string | undefined;
+  let bookingId: string | undefined;
+  let bookingVersion: number | undefined;
+  let chargedAmount: number | undefined;
+  let chargedCurrency: string | undefined;
+  let bookingRequestStarted = false;
+  let paymentRequestStarted = false;
+
   try {
     const config = getSquareConfig();
     const services = await getServiceVariations();
@@ -164,6 +187,20 @@ export async function POST(request: Request) {
         { status: 409 },
       );
     }
+    if (
+      input.expectedAmount !== service.amount ||
+      input.expectedCurrency !== service.currency
+    ) {
+      return Response.json(
+        {
+          error:
+            "The service price has changed. Please refresh the page and review the updated price before booking.",
+        },
+        { status: 409 },
+      );
+    }
+    chargedAmount = service.amount;
+    chargedCurrency = service.currency;
 
     const availableSlots = await getAvailableSlots(serviceVariationId, date);
     const slot = availableSlots.find(
@@ -185,65 +222,134 @@ export async function POST(request: Request) {
       phone,
     });
 
-    const cardResult = await squareRequest<{ card?: SquareCard }>("cards", {
-      method: "POST",
-      body: JSON.stringify({
-        idempotency_key: squareIdempotencyKey(attemptId, "card"),
-        source_id: sourceId,
-        card: {
-          customer_id: customerId,
-          cardholder_name: `${firstName} ${lastName}`,
-        },
-      }),
-    });
-    const cardId = cardResult.card?.id;
-    if (!cardId) throw new Error("Square did not return a saved card ID.");
-
     const consentNote = [
-      `Customer accepted cancellation policy and authorized card-on-file for this appointment at ${new Date().toISOString()}.`,
+      `Customer accepted the cancellation policy and authorized the full service price charge at booking and card-on-file for this appointment at ${new Date().toISOString()}.`,
       `Future purchases card consent: ${input.futureCardConsent ? "yes" : "no"}.`,
       note ? `Customer note: ${note}` : "",
     ]
       .filter(Boolean)
       .join(" ");
 
-    try {
-      const bookingResult = await squareRequest<{ booking?: SquareBooking }>(
-        "bookings",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            idempotency_key: squareIdempotencyKey(attemptId, "booking"),
-            booking: {
-              start_at: slot.startAt,
-              location_id: config.locationId,
-              customer_id: customerId,
-              seller_note: consentNote,
-              appointment_segments: [
-                {
-                  duration_minutes: service.durationMinutes,
-                  service_variation_id: service.id,
-                  service_variation_version: service.version,
-                  team_member_id: slot.teamMemberId,
-                },
-              ],
-            },
-          }),
-        },
-      );
-
-      if (!bookingResult.booking?.id) {
-        throw new Error("Square did not return a booking confirmation.");
-      }
-
+    bookingRequestStarted = true;
+    const bookingResult = await squareRequest<{ booking?: SquareBooking }>(
+      "bookings",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          idempotency_key: squareIdempotencyKey(attemptId, "booking"),
+          booking: {
+            start_at: slot.startAt,
+            location_id: config.locationId,
+            customer_id: customerId,
+            seller_note: consentNote,
+            appointment_segments: [
+              {
+                duration_minutes: service.durationMinutes,
+                service_variation_id: service.id,
+                service_variation_version: service.version,
+                team_member_id: slot.teamMemberId,
+              },
+            ],
+          },
+        }),
+      },
+    );
+    bookingId = bookingResult.booking?.id;
+    bookingVersion = bookingResult.booking?.version;
+    if (!bookingId) {
+      throw new Error("Square did not return a booking confirmation.");
+    }
+    if (
+      bookingResult.booking?.status === "CANCELLED" ||
+      bookingResult.booking?.status === "DECLINED"
+    ) {
       return Response.json(
         {
-          bookingId: bookingResult.booking.id,
-          startAt: bookingResult.booking.start_at ?? slot.startAt,
+          error:
+            "This appointment is no longer active. Please choose another time.",
+          paymentState: "not_charged",
         },
-        { status: 201, headers: { "Cache-Control": "no-store" } },
+        { status: 409 },
       );
-    } catch (bookingError) {
+    }
+
+    paymentRequestStarted = true;
+    const paymentResult = await squareRequest<{ payment?: SquarePayment }>(
+      "payments",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          idempotency_key: squareIdempotencyKey(attemptId, "payment"),
+          source_id: sourceId,
+          amount_money: {
+            amount: service.amount,
+            currency: service.currency,
+          },
+          location_id: config.locationId,
+          customer_id: customerId,
+          reference_id: bookingId,
+          buyer_email_address: email,
+          autocomplete: true,
+          customer_details: {
+            customer_initiated: true,
+            seller_keyed_in: false,
+          },
+        }),
+      },
+    );
+    paymentId = paymentResult.payment?.id;
+    if (!paymentId) throw new Error("Square did not return a payment ID.");
+    const paymentDetails = await squareRequest<{ payment?: SquarePayment }>(
+      `payments/${encodeURIComponent(paymentId)}`,
+    );
+    if (paymentDetails.payment?.status !== "COMPLETED") {
+      throw new Error("Square did not complete the payment.");
+    }
+    if ((paymentDetails.payment.refunded_money?.amount ?? 0) > 0) {
+      throw new Error("This payment was already refunded.");
+    }
+
+    const cardResult = await squareRequest<{ card?: SquareCard }>("cards", {
+      method: "POST",
+      body: JSON.stringify({
+        idempotency_key: squareIdempotencyKey(attemptId, "card"),
+        source_id: paymentId,
+        card: {
+          customer_id: customerId,
+          cardholder_name: `${firstName} ${lastName}`,
+        },
+      }),
+    });
+    cardId = cardResult.card?.id;
+    if (!cardId) throw new Error("Square did not return a saved card ID.");
+
+    return Response.json(
+      {
+        bookingId,
+        startAt: bookingResult.booking?.start_at ?? slot.startAt,
+      },
+      { status: 201, headers: { "Cache-Control": "no-store" } },
+    );
+  } catch (error) {
+    const squareError = parseSquareError(error);
+    const squareOutcomeAmbiguous =
+      !squareError || squareError.status >= 500;
+    const bookingOutcomeAmbiguous =
+      bookingRequestStarted &&
+      !bookingId &&
+      !paymentRequestStarted &&
+      squareOutcomeAmbiguous;
+    const paymentOutcomeAmbiguous =
+      paymentRequestStarted && !paymentId && squareOutcomeAmbiguous;
+    const retrySameAttempt =
+      bookingOutcomeAmbiguous || paymentOutcomeAmbiguous;
+    let paymentState: "not_charged" | "refunded" | "unknown" =
+      paymentRequestStarted && squareOutcomeAmbiguous
+        ? "unknown"
+        : "not_charged";
+    let bookingCleanupFailed = false;
+
+    if (cardId) {
       try {
         await squareRequest(`cards/${encodeURIComponent(cardId)}`, {
           method: "DELETE",
@@ -254,21 +360,99 @@ export async function POST(request: Request) {
           parseSquareError(cleanupError) ?? cleanupError,
         );
       }
-      throw bookingError;
     }
-  } catch (error) {
-    const squareError = parseSquareError(error);
+
+    if (paymentId) {
+      paymentState = "unknown";
+      if (chargedAmount === undefined || !chargedCurrency) {
+        console.error("Payment refund is missing the original amount", {
+          paymentId,
+        });
+      } else {
+        try {
+          const refundResult = await squareRequest<{ refund?: SquareRefund }>(
+            "refunds",
+            {
+              method: "POST",
+              body: JSON.stringify({
+                idempotency_key: squareIdempotencyKey(attemptId, "refund"),
+                payment_id: paymentId,
+                amount_money: {
+                  amount: chargedAmount,
+                  currency: chargedCurrency,
+                },
+                reason: "Appointment booking could not be completed",
+              }),
+            },
+          );
+          if (
+            refundResult.refund?.id &&
+            refundResult.refund.status === "COMPLETED"
+          ) {
+            paymentState = "refunded";
+          }
+        } catch (refundError) {
+          console.error(
+            "Unable to refund payment after failed booking",
+            parseSquareError(refundError) ?? refundError,
+          );
+        }
+      }
+    }
+
+    if (bookingId && !paymentOutcomeAmbiguous) {
+      try {
+        await squareRequest(
+          `bookings/${encodeURIComponent(bookingId)}/cancel`,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              idempotency_key: squareIdempotencyKey(attemptId, "cancel"),
+              ...(bookingVersion !== undefined
+                ? { booking_version: bookingVersion }
+                : {}),
+            }),
+          },
+        );
+      } catch (cleanupError) {
+        bookingCleanupFailed = true;
+        console.error(
+          "Unable to cancel appointment after failed payment",
+          parseSquareError(cleanupError) ?? cleanupError,
+        );
+      }
+    }
+
     console.error("Unable to complete Square booking", squareError ?? error);
     const squareCode = squareError?.codes[0];
     const squareDetail = squareError?.details[0];
-    return Response.json(
-      {
-        error:
-          squareCode && squareDetail
+    const errorMessage =
+      retrySameAttempt
+        ? bookingOutcomeAmbiguous
+          ? "We couldn’t confirm whether the appointment request completed. No payment was attempted; retry the same payment method to safely reconcile it."
+          : "We couldn’t confirm whether the payment completed. Retry the same payment method to safely reconcile it before starting another booking."
+        : bookingCleanupFailed
+        ? paymentState === "refunded"
+          ? "Your payment was refunded, but we couldn’t confirm the appointment cancellation. Contact Terrapin Massage before booking again."
+          : paymentState === "unknown"
+            ? "We couldn’t verify your payment status or confirm the appointment cancellation. Do not retry; contact Terrapin Massage."
+            : "No payment was taken, but we couldn’t confirm the appointment cancellation. Contact Terrapin Massage before booking again."
+        : paymentState === "refunded"
+        ? "We couldn’t confirm the appointment, so the payment was refunded. Please try booking again."
+        : paymentState === "unknown"
+          ? paymentId
+            ? "We couldn’t confirm the appointment or verify the refund. Do not retry yet; contact Terrapin Massage to confirm the payment and refund."
+            : "We couldn’t verify the payment status. Do not retry yet; contact Terrapin Massage to confirm whether a charge went through."
+          : squareCode && squareDetail
             ? `We couldn’t complete the booking. Square returned ${squareCode}: ${squareDetail}`
             : squareCode
               ? `We couldn’t complete the booking. Square returned ${squareCode}. Please try again or contact Terrapin Massage.`
-              : "We couldn’t complete the booking. No appointment was confirmed. Please try again or contact Terrapin Massage.",
+              : "We couldn’t complete the booking. No appointment was confirmed. Please try again or contact Terrapin Massage.";
+    return Response.json(
+      {
+        error: errorMessage,
+        paymentState: bookingCleanupFailed ? "unknown" : paymentState,
+        retrySameAttempt,
       },
       { status: 502 },
     );
