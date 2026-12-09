@@ -89,14 +89,14 @@ body {
   -webkit-appearance: -apple-pay-button;
   appearance: -apple-pay-button;
   -apple-pay-button-type: plain;
-  -apple-pay-button-style: black;
+  -apple-pay-button-style: white;
   display: flex;
   align-items: center;
   justify-content: center;
   border: 0;
   border-radius: 6px;
-  background: #000;
-  color: #fff;
+  background: #fff;
+  color: #000;
   font: inherit;
   font-weight: 600;
 }

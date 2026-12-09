@@ -55,7 +55,16 @@ type SquareWallet = {
 };
 
 type SquareGooglePay = SquareWallet & {
-  attach(selector: string): Promise<void>;
+  attach(
+    selector: string,
+    options: {
+      buttonColor: "black" | "white" | "default";
+      buttonSizeMode: "fill" | "static";
+      buttonType: "long" | "short";
+      buttonRadius: number;
+      buttonBorderType: "default_border" | "no_border";
+    },
+  ): Promise<void>;
 };
 
 type SquarePaymentRequest = {
@@ -346,7 +355,13 @@ export default function AppointmentBookingForm() {
         try {
           const googlePay = await payments.googlePay(paymentRequest);
           if (disposed) return;
-          await googlePay.attach("#square-google-pay-container");
+          await googlePay.attach("#square-google-pay-container", {
+            buttonColor: "black",
+            buttonSizeMode: "fill",
+            buttonType: "short",
+            buttonRadius: 4,
+            buttonBorderType: "no_border",
+          });
           googlePayElement.current = googlePay;
           setGooglePayReady(true);
         } catch (cause) {
@@ -846,7 +861,7 @@ export default function AppointmentBookingForm() {
                   </label>
                 </div>
 
-                <div className="space-y-4 rounded-xl border border-[#d9d7cc] bg-[#f8f5ee] p-4 text-sm leading-6 text-[#17201d]">
+                <div className="space-y-2 rounded-xl border border-[#d9d7cc] bg-[#f8f5ee] p-4 text-sm leading-6 text-[#17201d]">
                   <div>
                     <p className="font-semibold">Pay securely with Square</p>
                     <p className="mt-1 text-[#62665b]">
@@ -873,7 +888,7 @@ export default function AppointmentBookingForm() {
                     ) : null}
                   </div>
 
-                  <div className="space-y-3">
+                  <div className="space-y-2">
                     {applePayReady || googlePayReady ? (
                       <p className="text-center text-xs font-semibold uppercase tracking-[.12em] text-[#62665b]">
                         Or pay with
@@ -884,10 +899,12 @@ export default function AppointmentBookingForm() {
                       </p>
                     ) : null}
                     <div
-                      className={`grid gap-3 sm:grid-cols-2 ${
+                      className={`grid gap-2 ${
                         walletsInitialized && !applePayReady && !googlePayReady
                           ? "hidden"
-                          : ""
+                          : applePayReady && googlePayReady
+                            ? "grid-cols-1 min-[360px]:grid-cols-2"
+                            : "grid-cols-1"
                       }`}
                     >
                       {applePayReady && (
@@ -898,7 +915,7 @@ export default function AppointmentBookingForm() {
                           onClick={(event) =>
                             void submitBooking(event, "applePay")
                           }
-                          className="apple-pay-button min-h-12 w-full disabled:cursor-not-allowed disabled:opacity-50"
+                          className="apple-pay-button min-h-12 w-full min-w-0 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           <span>Apple Pay</span>
                         </button>
@@ -908,7 +925,7 @@ export default function AppointmentBookingForm() {
                         onClick={(event) =>
                           void submitBooking(event, "googlePay")
                         }
-                        className={`min-h-12 ${
+                        className={`min-h-12 w-full min-w-0 ${
                           walletsInitialized && !googlePayReady ? "hidden" : ""
                         } ${
                           isPaymentMethodDisabled("googlePay")
