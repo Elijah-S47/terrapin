@@ -259,10 +259,16 @@ export async function POST(request: Request) {
   } catch (error) {
     const squareError = parseSquareError(error);
     console.error("Unable to complete Square booking", squareError ?? error);
+    const squareCode = squareError?.codes[0];
+    const squareDetail = squareError?.details[0];
     return Response.json(
       {
         error:
-          "We couldn’t complete the booking. No appointment was confirmed. Please try again or contact Terrapin Massage.",
+          squareCode && squareDetail
+            ? `We couldn’t complete the booking. Square returned ${squareCode}: ${squareDetail}`
+            : squareCode
+              ? `We couldn’t complete the booking. Square returned ${squareCode}. Please try again or contact Terrapin Massage.`
+              : "We couldn’t complete the booking. No appointment was confirmed. Please try again or contact Terrapin Massage.",
       },
       { status: 502 },
     );

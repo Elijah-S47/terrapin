@@ -125,6 +125,7 @@ export async function squareRequest<T>(
       path,
       status: response.status,
       codes: errors.map((error) => error.code),
+      details: errors.map((error) => error.detail).filter(Boolean),
     });
     throw new SquareApiError("Square request failed.", response.status, errors);
   }
@@ -345,6 +346,7 @@ export function parseSquareError(error: unknown) {
     return {
       status: error.status,
       codes: error.errors.map((item) => item.code).filter(Boolean),
+      details: error.errors.map((item) => item.detail).filter(Boolean),
     };
   }
   return undefined;
