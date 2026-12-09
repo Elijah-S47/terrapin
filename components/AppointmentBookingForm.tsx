@@ -96,14 +96,23 @@ function formatTime(value: string) {
     timeZone: TIME_ZONE,
     hour: "numeric",
     minute: "2-digit",
+    timeZoneName: "short",
   }).format(new Date(value));
 }
 
-function localDateString(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+function businessDateString(date: Date) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  })
+    .formatToParts(date)
+    .reduce<Record<string, string>>((result, part) => {
+      result[part.type] = part.value;
+      return result;
+    }, {});
+  return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
 function errorMessage(data: unknown, fallback: string) {
@@ -121,7 +130,7 @@ function errorMessage(data: unknown, fallback: string) {
 export default function AppointmentBookingForm() {
   const [services, setServices] = useState<Service[]>([]);
   const [serviceId, setServiceId] = useState("");
-  const [date, setDate] = useState(() => localDateString(new Date()));
+  const [date, setDate] = useState(() => businessDateString(new Date()));
   const [availabilityResult, setAvailabilityResult] = useState<{
     key: string;
     slots: Slot[];
@@ -134,7 +143,7 @@ export default function AppointmentBookingForm() {
   const [submitting, setSubmitting] = useState(false);
   const [cardReady, setCardReady] = useState(false);
   const [confirmed, setConfirmed] = useState("");
-  const [today] = useState(() => localDateString(new Date()));
+  const [today] = useState(() => businessDateString(new Date()));
   const cardElement = useRef<SquareCard | null>(null);
 
   const selectedService = services.find((service) => service.id === serviceId);
@@ -310,9 +319,14 @@ export default function AppointmentBookingForm() {
         `Your ${selectedService.name} appointment is confirmed for ${new Intl.DateTimeFormat(
           "en-US",
           {
-            dateStyle: "full",
-            timeStyle: "short",
+            weekday: "long",
+            year: "numeric",
+            month: "long",
+            day: "numeric",
+            hour: "numeric",
+            minute: "2-digit",
             timeZone: TIME_ZONE,
+            timeZoneName: "short",
           },
         ).format(new Date(result.startAt))}.`,
       );
@@ -403,7 +417,7 @@ export default function AppointmentBookingForm() {
 
             <div className="mt-8 min-w-0">
               <label htmlFor="appointment-date" className="text-sm font-semibold">
-                Date
+                Date (Mountain Time)
               </label>
               <input
                 id="appointment-date"
@@ -421,7 +435,9 @@ export default function AppointmentBookingForm() {
             </div>
 
             <div className="mt-8">
-              <p className="text-sm font-semibold">Available times</p>
+              <p className="text-sm font-semibold">
+                Available times (Mountain Time)
+              </p>
               {loadingSlots ? (
                 <p className="mt-3 text-sm text-[#f7f0e4]/70">Checking Square…</p>
               ) : currentAvailability?.error ? (
