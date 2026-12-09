@@ -343,7 +343,11 @@ export async function POST(request: Request) {
       paymentRequestStarted && !paymentId && squareOutcomeAmbiguous;
     const retrySameAttempt =
       bookingOutcomeAmbiguous || paymentOutcomeAmbiguous;
-    let paymentState: "not_charged" | "refunded" | "unknown" =
+    let paymentState:
+      | "not_charged"
+      | "refunded"
+      | "refund_pending"
+      | "unknown" =
       paymentRequestStarted && squareOutcomeAmbiguous
         ? "unknown"
         : "not_charged";
@@ -390,6 +394,11 @@ export async function POST(request: Request) {
             refundResult.refund.status === "COMPLETED"
           ) {
             paymentState = "refunded";
+          } else if (
+            refundResult.refund?.id &&
+            refundResult.refund.status === "PENDING"
+          ) {
+            paymentState = "refund_pending";
           }
         } catch (refundError) {
           console.error(
@@ -434,11 +443,15 @@ export async function POST(request: Request) {
         : bookingCleanupFailed
         ? paymentState === "refunded"
           ? "Your payment was refunded, but we couldn’t confirm the appointment cancellation. Contact Terrapin Massage before booking again."
+            : paymentState === "refund_pending"
+              ? "Square has a refund pending, but we couldn’t confirm the appointment cancellation. Don’t retry; contact Terrapin Massage."
           : paymentState === "unknown"
             ? "We couldn’t verify your payment status or confirm the appointment cancellation. Do not retry; contact Terrapin Massage."
             : "No payment was taken, but we couldn’t confirm the appointment cancellation. Contact Terrapin Massage before booking again."
         : paymentState === "refunded"
         ? "We couldn’t confirm the appointment, so the payment was refunded. Please try booking again."
+          : paymentState === "refund_pending"
+            ? "Square shows your refund as pending. Don’t retry this booking while the refund is pending; check Square for updates."
         : paymentState === "unknown"
           ? paymentId
             ? "We couldn’t confirm the appointment or verify the refund. Do not retry yet; contact Terrapin Massage to confirm the payment and refund."

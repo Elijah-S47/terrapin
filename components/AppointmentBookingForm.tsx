@@ -476,7 +476,11 @@ export default function AppointmentBookingForm() {
         | { bookingId: string; startAt: string }
         | {
             error?: string;
-            paymentState?: "not_charged" | "refunded" | "unknown";
+            paymentState?:
+              | "not_charged"
+              | "refunded"
+              | "refund_pending"
+              | "unknown";
             retrySameAttempt?: boolean;
           };
       serverResolved = true;
@@ -486,7 +490,8 @@ export default function AppointmentBookingForm() {
           setUncertainPaymentMethod(method);
         } else if (
           "paymentState" in result &&
-          result.paymentState === "unknown"
+          (result.paymentState === "unknown" ||
+            result.paymentState === "refund_pending")
         ) {
           setPaymentNeedsSupport(true);
         } else {
