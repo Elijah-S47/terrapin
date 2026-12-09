@@ -588,7 +588,7 @@ export default function AppointmentBookingForm() {
                       type="checkbox"
                       name="cancellationPolicyAccepted"
                       required
-                      className="mt-1 size-4 accent-[#394438]"
+                      className="mt-1 size-4 shrink-0 accent-[#394438]"
                     />
                     <span>I have read and agree to the cancellation policy.</span>
                   </label>
@@ -597,7 +597,7 @@ export default function AppointmentBookingForm() {
                       type="checkbox"
                       name="cardOnFileAccepted"
                       required
-                      className="mt-1 size-4 accent-[#394438]"
+                      className="mt-1 size-4 shrink-0 accent-[#394438]"
                     />
                     <span>
                       I authorize Terrapin Massage to securely store this card
@@ -609,7 +609,7 @@ export default function AppointmentBookingForm() {
                     <input
                       type="checkbox"
                       name="futureCardConsent"
-                      className="mt-1 size-4 accent-[#394438]"
+                      className="mt-1 size-4 shrink-0 accent-[#394438]"
                     />
                     <span>
                       I also authorize this card to be saved for future
